@@ -1,15 +1,15 @@
 """Breaks the sample house in known ways and makes sure the kit notices. Run: python test.py"""
-import copy
-from kit import page, plan, sheets
+import copy, math
+from kit import cost, page, plan, sheets
 from pathlib import Path
 
 base = plan.load(Path(__file__).parent / "house.py")
 
 def fails(change):
     s = copy.deepcopy(base); change(s)
-    try: h = plan.solve(s)
+    try: h = plan.solve(s); res = plan.checks(h); page.build(h, res, sheets.draw(h))
     except plan.PlanError as e: return ["STOP " + str(e)]
-    res = plan.checks(h); page.build(h, res, sheets.draw(h)); return [r[2] for r in res if not r[1]]
+    return [r[2] for r in res if not r[1]]
 
 def swap(s, name, old, new): l = getattr(s, name); l[l.index(old)] = new
 def find(s, name, f): return next(x for x in getattr(s, name) if f(x))
@@ -31,6 +31,10 @@ CASES = [
     ("the heater behind a door", lambda s: s.SERVICES.update(heater=(57.8, 61)), "in the way of the water heater"),
     ("no parking", lambda s: s.BRIEF.update(cars=3), "Parking for 3"),
     ("septic tank by the house", lambda s: s.SERVICES.update(waste=(74, 50)), "septic tank is clear"),
+    ("shelves across the hall", lambda s: s.THINGS.append(("shelves", (26.4, 76, 29.6, 77.2), "front")), "walk from the front door into"),
+    ("a fridge that cannot open", lambda s: s.THINGS.append(("shelves", (43.6, 63, 46.4, 64.6), "back")), "stand at the fridge"),
+    ("a chair facing away", lambda s: s.THINGS.append(("chair", (40.8, 38, 43.4, 40.1), "back")), "its back to the table"),
+    ("a price for nothing", lambda s: s.COSTS.update(prices={"Moat": 5}), "not in the cost list"),
 ]
 for name, change, want in CASES:
     got = fails(change); assert any(want in g for g in got), f"{name}: expected '{want}', got {got}"
@@ -44,4 +48,11 @@ s = copy.deepcopy(base); s.WINDOWS.append(("Laundry", (58, 68), 3, 3, 4)); h = p
 assert not [q for q in h.dev["Laundry"] if q[0] == "gfci" and 56.4 < q[1] < 59.6 and q[2] > 67]
 # a hip roof rises half its short side times the slope
 h = plan.solve(base); assert abs(h.top - (h.eave_z + base.LOOK["slope"] * max(min(r[2] - r[0], r[3] - r[1]) / 2 for r in h.rects))) < 1e-6
+# the roof pieces cover the roof exactly once, every edge of a hip roof has a gutter, and only the two low edges of a plain gable do
+for roof in ("hip", "gable", "flat"):
+    s = copy.deepcopy(base); s.LOOK["roof"] = roof; h = plan.solve(s); assert abs(sum(g.area for g, *_ in h.faces) - h.outline.area) < 2, roof
+    assert roof == "gable" or abs(sum(r[3] - r[2] for r in h.gutter) - h.outline.length) < 1, roof
+# prices add up, unpriced lines add nothing, and the spreadsheet holds live sums
+s = copy.deepcopy(base); s.COSTS = dict(currency="USD", extra=.1, prices={"Fridge": 900, "Toilet": (150, "=a shop")}); h = plan.solve(s); rows = cost.lines(h); f = cost.sheet(h, rows)
+assert cost.total(rows) == 1200 and "=SUM(F2:F" in f and "'=a shop" in f and page.build(h, plan.checks(h), sheets.draw(h))
 print(f"All good: the sample passes and {len(CASES)} broken houses were caught.")

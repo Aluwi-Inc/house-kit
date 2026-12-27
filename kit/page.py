@@ -1,9 +1,10 @@
 """Puts the model, the drawings and the checks into one web page that works on its own."""
-import json
+import base64, json
 from html import escape as E
 from pathlib import Path
 from shapely.geometry import Point
-from .plan import EXT, INT, GROUND, LIVED, at, parts, runs, area, size
+from . import cost
+from .plan import EXT, INT, GROUND, LIVED, PERSON, at, parts, runs, area, size
 
 HERE = Path(__file__).parent
 r2 = lambda pts: [[round(float(v), 2) for v in p] for p in pts]
@@ -22,11 +23,11 @@ def model(h):
     for o in h.ops: d, c, a, b, ext = h.walls[o.wall]; out = 1 if not ext or not h.shell.contains(Point(at(d, c, o.u, .3))) else -1; ops.append(dict(t=o.type, d=d, c=c, a=o.a, b=o.b, w=o.w, z0=o.sill, z1=o.top, out=out, h=o.hinge, lo=a, hi=b))
     rooms = []
     for n, p in h.poly.items():
-        g = h.net.get(n, p); q = g.representative_point(); rooms.append(dict(n=n, x=round(q.x, 2), y=round(q.y, 2), a=round(g.area), size=area(g.area, s.UNITS), open=h.kind[n] == "porch"))
+        g = h.net.get(n, p); q = g.representative_point(); rooms.append(dict(n=n, x=round(q.x, 2), y=round(q.y, 2), a=round(g.area), size=area(g.area, s.UNITS), open=h.kind[n] == "porch", p=r2(p.exterior.coords)))
     foot = r2(h.foot.exterior.coords); F = s.SITE; ring = lambda p: r2(p.exterior.coords); spot = lambda t: 0 if t.room in h.net else 2 if h.kind.get(t.room) == "porch" else 1
     return dict(lot=s.LOT, bounds=[round(v, 2) for v in h.foot.union(h.porch).bounds], ground=GROUND, ceil=C, eave_z=h.eave_z, top=h.top, look=s.LOOK, units=s.UNITS, walls=walls, ops=ops, foot=foot, floor=[foot], porches=[ring(p) for p in parts(h.porch)], tiled=[ring(h.net[n]) for n in h.net if h.kind[n] in ("bath", "laundry")], garage=[ring(h.net[n]) for n in h.net if h.kind[n] == "garage"],
         posts=h.posts, rects=h.rects, outline=[r2(h.outline.exterior.coords)] + [r2(i.coords) for i in h.outline.interiors], downpipes=r2(h.pipes_down), roof_area=round(h.outline.area), things=[[t.k, *t.r, t.back, spot(t)] for t in h.things], rooms=[r for r in rooms if not r["open"]], porchNames=[r for r in rooms if r["open"]],
-        site=dict(pool=F.get("pool"), drive=F.get("drive", []), paths=F.get("paths", []), paving=F.get("paving", []), beds=F.get("beds", []), trees=F.get("trees", []), fence=F.get("fence"), gates=F.get("gates", [])), pipes=h.pipes, wires=h.wires, circuits=[vars(c) for c in h.circuits], waste_z=h.waste_z, waste_kind=s.SERVICES["waste_kind"], **{k: s.SERVICES[k] for k in ("water", "heater", "waste", "power", "board")})
+        site=dict(pool=F.get("pool"), drive=F.get("drive", []), paths=F.get("paths", []), paving=F.get("paving", []), beds=F.get("beds", []), trees=F.get("trees", []), fence=F.get("fence"), gates=F.get("gates", [])), pipes=h.pipes, wires=h.wires, circuits=[vars(c) for c in h.circuits], blocks=h.blocks, start=h.start, door=h.door if h.start else None, person=PERSON, north=s.NORTH, lat=s.LATITUDE, place=s.PLACE, waste_z=h.waste_z, waste_kind=s.SERVICES["waste_kind"], **{k: s.SERVICES[k] for k in ("water", "heater", "waste", "power", "board")})
 
 
 def build(h, res, sheets):
@@ -51,6 +52,12 @@ def build(h, res, sheets):
     js = (HERE / "view.js").read_text(encoding="utf-8").replace("\nconst [W, D]", "\n" + pre + "\nconst [W, D]", 1)
     fill = dict(NAME=E(s.NAME), PLACE=E(s.PLACE), ABOUT=E(s.ABOUT), FACTS="".join(f"<li><b>{a}</b>{b}</li>" for a, b in facts), ROOMS=rows, WANT=want, MISS=miss, WRONG=wrong, SOURCE=src, PASSED=str(sum(r[0] == "Plan" and r[1] for r in res)), PLANCHECKS=str(sum(r[0] == "Plan" for r in res)), CONFIRM="".join(f"<li>{E(t)}</li>" for t in s.TO_CONFIRM),
         TABS="".join(f'<button type="button" data-k="{i}" aria-pressed="{"true" if x["no"] == "A-2" else "false"}">{E(x["title"])}</button>' for i, x in enumerate(sheets)), SHEETS="".join(f'<div class="sheet" data-about="{E(x["about"])}"{"" if x["no"] == "A-2" else " hidden"}>{x["svg"]}</div>' for x in sheets), THREE=(HERE / "three.min.js").read_text(encoding="utf-8"), JS=js)
+    rows_ = cost.lines(h); done = sum(r[4] is not None for r in rows_); cur = E(s.COSTS.get("currency", "")); sm = cost.total(rows_); ex = s.COSTS.get("extra", .1); part = None; body_ = ""
+    for r in rows_:
+        if r[0] != part: part = r[0]; body_ += f'<tr class="part"><th colspan="4">{E(part)}</th></tr>'
+        body_ += f"<tr><th>{E(r[1])}{f'<small>{E(r[5])}</small>' if r[5] else ''}</th><td>{r[2]:,g}{'' if r[3] == 'each' else ' ' + r[3]}</td><td>{'' if r[4] is None else f'{r[4]:,.2f}'}</td><td>{'Not priced' if r[4] is None else f'{r[2] * r[4]:,.0f}'}</td></tr>"
+    lead = f"{cur} {sm * (1 + ex):,.0f} for the {'whole list' if done == len(rows_) else f'{done} of {len(rows_)} lines priced so far'}, with {ex:.0%} added for surprises." if done else "This counts everything the house needs. No prices have been looked up yet."
+    fill.update(COSTLEAD=lead, COSTS=body_, COSTFILE=base64.b64encode(("\ufeff" + cost.sheet(h, rows_)).encode()).decode())
     page = (HERE / "page.html").read_text(encoding="utf-8")
     for k, v in fill.items(): page = page.replace("{{" + k + "}}", v)
     return page

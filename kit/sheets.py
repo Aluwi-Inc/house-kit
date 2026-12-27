@@ -3,6 +3,7 @@ import math
 from html import escape
 from shapely.geometry import box, Point
 from shapely.ops import unary_union
+from . import cost
 from .plan import GROUND, EXT, SIDES, FALL, at, parts, pipe, size, area
 
 COL = dict(cold="#1f6fd0", hot="#d23a2a", waste="#8a5628", vent="#a07a4e", light="#b57a00", power="#c8451a", ac="#0b87a6", safety="#c0104a", supply="#111")
@@ -127,6 +128,8 @@ def draw(h):
     q = Sheet(h, "A-4", "Doors and windows", (0, 0, 1, 1)); out.append((q, "Every door and window with its size, to price or order from."))
     kind = dict(front="Front door", door="Hinged door", open="Open doorway", slide="Sliding glass", garage="Garage door"); f = lambda v: size(v, U); q.text(14, 16, "Doors", 4, bold=True, anchor="start", paper=True); q.text(170, 16, "Windows", 4, bold=True, anchor="start", paper=True)
     table(q, 14, 20, ["Mark", "Between", "Width", "Height", "Type"], [[o.m, " / ".join(o.rooms), f(o.w), f(o.top - max(o.sill, 0)), kind[o.type]] for o in h.ops if o.type != "window"], [12, 58, 22, 22, 32]); table(q, 170, 20, ["Mark", "Room", "Width", "Height", "Sill"], [[o.m, o.rooms[0], f(o.w), f(o.top - o.sill), f(o.sill)] for o in h.ops if o.type == "window"], [12, 48, 24, 24, 24]); q.notes("Glass", ["The engineer sets the strength of the glass for the wind at the site."])
+    # ---- roof
+    q = new("A-5", "Roof plan", "The roof from above: which way each slope runs, the ridges and valleys, the overhang past the walls and the gutters.", (min(x0, h.outline.bounds[0]) - 9, min(y0, h.outline.bounds[1]) - 9, h.outline.bounds[2] + 4, h.outline.bounds[3] + 4)); roof(q)
     # ---- services
     grow = lambda b, pts: (min([b[0], *[p[0] - 3 for p in pts]]), min([b[1], *[p[1] - 3 for p in pts]]), max([b[2], *[p[0] + 3 for p in pts]]), max([b[3], *[p[1] + 3 for p in pts]]))
     def lines(q, ks): [q.path(p["pts"], COL[p["k"]], .9 if p["size"] >= 4 else .55 if p["size"] >= 1 else .3) for p in h.pipes if p["k"] in ks and len({x[:2] for x in p["pts"]}) > 1]
@@ -142,6 +145,9 @@ def draw(h):
         q.notes("Key", ["x: ceiling light. Small dot: light under the roof edge", "S: switch. SM: smoke alarm", "DB: breaker board"] if no == "E-1" else ["Circle: socket. G: shock-protected socket", "AC: indoor unit. OUT: outdoor unit", "P: machine with its own breaker. WH: water heater", "EV: car charger. M: garage door motor", "DB: breaker board"]); q.notes("Circuits", [f"{c.n}. {c.name}" for c in h.circuits if c.k in ks][:22]); north(q); scale(q)
     q = Sheet(h, "E-3", "Breaker board", (0, 0, 1, 1)); out.append((q, "Every circuit with a first breaker size.")); q.text(14, 16, f"Breaker board, {V['system']} volts", 4, bold=True, anchor="start", paper=True); n = 0
     table(q, 14, 20, ["No.", "Circuit", "Breaker", "Volts", "Points"], [[c.n, c.name if len(c.name) < 92 else c.name[:89] + "...", f"{c.amps} A", c.volts, len(c.dev)] for c in h.circuits], [12, 190, 26, 26, 26], min(5.4, 250 / (len(h.circuits) + 1))); q.notes("To confirm", ["Breakers are first estimates. A licensed electrician works out the load, the cables and the supply size under the local wiring rules."])
+    rows = cost.lines(h); q = Sheet(h, "Q-1", "Cost list", (0, 0, 1, 1)); out.append((q, "Everything to buy, counted from this plan. Prices are only the ones somebody has looked up.")); cur = s.COSTS.get("currency", ""); q.text(14, 14, "Quantities and prices" + (f", {cur}" if cur else ""), 4, bold=True, anchor="start", paper=True); sm = cost.total(rows); ex = s.COSTS.get("extra", .1)
+    table(q, 14, 18, ["Part", "Item", "Quantity", "Price each", "Total", "Where from"], [[r[0], r[1], f"{r[2]:,g} {r[3]}" if r[3] != "each" else f"{r[2]}", "" if r[4] is None else f"{r[4]:,.2f}", "" if r[4] is None else f"{r[4] * r[2]:,.0f}", r[5][:44]] for r in rows], [44, 76, 32, 28, 30, 90], min(5.2, 256 / (len(rows) + 1)))
+    q.notes("Total", [f"{sum(r[4] is not None for r in rows)} of {len(rows)} lines have a price."] + ([f"Priced so far: {cur} {sm:,.0f}", f"With {ex:.0%} extra for surprises: {cur} {sm * (1 + ex):,.0f}"] if sm else [])); q.notes("To confirm", ["Quantities are measured from this concept, with nothing added for waste.", "Ask at least two builders to price it. The engineer's design will change the structure lines."])
     return [dict(no=q.no, title=q.title, about=a, svg=q.svg()) for q, a in out]
 
 
@@ -151,6 +157,32 @@ def sign(q, d, col):
     q.dot(x, y, 1.2 if k in ("light", "socket", "gfci") else 1.9, "#fff", col, .3)
     if k == "socket": q.path([(x - 1.2 / q.s, y), (x + 1.2 / q.s, y)], col, .3)
     if t: q.text(x, y, t, 1.7 if len(t) < 3 else 1.3, col, True)
+
+
+def roof(q):
+    h = q.h; s = h.s; U = s.UNITS; flat_ = s.LOOK["roof"] == "flat"; deg = math.degrees(math.atan(s.LOOK["slope"])); tint = {(0, 1): "#f3efe6", (0, -1): "#e3ddd0", (1, 0): "#ebe6da", (-1, 0): "#dad3c4", (0, 0): "#eeeae0"}
+    for g, dx, dy in h.faces: q.shape(g, tint[dx, dy])
+    for i, (g, ax, ay) in enumerate(h.faces):
+        for k, bx, by in h.faces[i + 1:]:
+            e = g.buffer(.05).intersection(k.buffer(.05))
+            for p in parts(e):
+                m = p.minimum_rotated_rectangle
+                if m.geom_type != "Polygon": continue
+                c = list(m.exterior.coords); a, b, d = c[0], c[1], c[2]; long = math.dist(a, b) > math.dist(b, d); l = [((a[0] + c[3][0]) / 2, (a[1] + c[3][1]) / 2), ((b[0] + d[0]) / 2, (b[1] + d[1]) / 2)] if long else [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), ((d[0] + c[3][0]) / 2, (d[1] + c[3][1]) / 2)]
+                if math.dist(*l) < 1: continue
+                if (ax, ay) == (-bx, -by): q.path(l, "#222", .7); continue
+                mx, my = (l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2; near = g.intersection(Point(mx, my).buffer(.8)).representative_point(); up = ax * (mx - near.x) + ay * (my - near.y) > 0; q.path(l, "#222" if up else COL["cold"], .4 if up else .7, dash=None if up else "2 1")
+    q.shape(h.foot, "none", "#777", .3, "1.6 1.2"); q.shape(h.porch, "none", "#aaa", .25, "1 1"); q.shape(h.outline, "none", "#222", .5); t = .5
+    for d, c, a, b in h.gutter: q.path([at(d, c, a), at(d, c, b)], COL["cold"], 1.1)
+    for x, y in h.pipes_down: q.dot(x, y, 1.7, "#fff", COL["cold"], .6)
+    for g, dx, dy in h.faces:
+        c = g.representative_point(); x, y = c.x, c.y
+        if flat_ or g.area * q.s ** 2 < 180: continue
+        k = 5 / q.s; q.path([(x + dx * k, y + dy * k), (x - dx * k, y - dy * k)], "#a4583c", .5); q.path([(x - dx * k + (dx + dy) * k * .3, y - dy * k + (dy + dx) * k * .3), (x - dx * k, y - dy * k), (x - dx * k + (dx - dy) * k * .3, y - dy * k + (dy - dx) * k * .3)], "#a4583c", .5); q.text(x, y, f"{deg:.0f}°", 3, "#a4583c", True, dx=5 if dy else 0, dy=0 if dy else -3)
+    x0, y0, x1, y1 = h.outline.bounds; q.dim(x0, x1, y0 - 5 / q.s); q.dim(y0, y1, x0 - 5 / q.s, False)
+    q.notes("Key", ["Red arrows point downhill", "Thick black: ridge, the top. Thin black: hip, an outside corner", "Blue dashes: valley, an inside corner. These leak first", "Thick blue: gutter. Circles: downpipes", "Grey dashes: the walls below"])
+    q.notes("Sizes", ([f"Slope: {deg:.0f} degrees, {s.LOOK['slope'] * 12:.1f} in 12", f"Ridge: {size(h.top - GROUND, U)} above the ground"] if not flat_ else ["Flat, with a small fall to the edges for the rain"]) + [f"Overhang: {size(s.LOOK['eave'], U)} past the walls", f"Roof to cover, along the slope: {area(h.roof_true, U)}", f"Gutter: {size(sum(r[3] - r[2] for r in h.gutter), U)}, with {len(h.pipes_down)} downpipes"])
+    q.notes("To confirm", ["Seamless gutters are made on site in one length, so there are no joints to leak. Ask if somebody near you makes them.", "The engineer sizes the timbers or trusses and the straps that hold the roof down in high wind."]); north(q); scale(q)
 
 
 def elevation(q, side, px, py, pw, ph):

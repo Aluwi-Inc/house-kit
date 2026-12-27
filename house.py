@@ -9,6 +9,7 @@ NAME = "Courtyard house"
 PLACE = "Sample plot, not a real address"
 ABOUT = "A one-storey L-shaped home wrapped around a covered terrace and a pool. Three bedrooms, a study and a garage."
 UNITS = "ft"                 # "ft" or "m": what people read. The numbers in this file are always feet.
+LATITUDE = 35                # degrees from the equator, south is negative. It sets how high the sun climbs in the walk-through
 NORTH = 0                    # which way the BACK of the land faces, in degrees clockwise from north. 0 = back faces north, 90 = east
 
 LOT = (90, 120)              # width along the street, depth. Exact, so 15 m is 49.21; keep the rooms on whole feet
@@ -77,8 +78,8 @@ THINGS = [
     ("bed", (15.5, 54.4, 20.5, 61.2), "front"), ("wardrobe", (16, 63.6, 22, 65.7), "back"),
     ("bed", (15.5, 66.4, 20.5, 73.2), "front"), ("wardrobe", (16, 75.6, 22, 77.7), "back"),
     ("bed", (14.6, 82, 21.4, 88.3), "left"), ("chair", (23, 88.4, 25.8, 91.2), "back"),
-    ("basin", (34, 78.4, 37.6, 80.2), "front"), ("wc", (37.2, 81.5, 39.5, 83.1), "right"), ("shower", (30.5, 82.6, 34.5, 85.7), "back"),
-    ("wardrobe", (33, 86.4, 39.4, 88.4), "front"), ("wardrobe", (33, 89.7, 39.4, 91.6), "back"),
+    ("basin", (33.5, 78.4, 37, 80.2), "front"), ("wc", (37.2, 81.5, 39.5, 83.1), "right"), ("shower", (30.5, 82.6, 34.5, 85.7), "back"),
+    ("wardrobe", (33, 89.7, 39.4, 91.6), "back"),
     ("car", (54, 39, 60.4, 54.5), "back"),
     ("table", (36, 71.5, 43, 75), "back"), ("lounger", (53, 71, 55.4, 77), "back"), ("lounger", (57, 71, 59.4, 77), "back"),
 ]
@@ -103,6 +104,10 @@ SERVICES = dict(
     power=(74, 0), board=(69.4, 54),                 # electricity meter; breaker board
     system="120/240",                                # "120/240" (Americas) or "230" (most other places)
     aircon=True, car_charger=True)
+
+# What things cost. The kit counts the quantities; you or your AI find the prices. Leave a line out until it has a real price.
+# "Item name as in the cost list": price each, or (price each, "where it came from"). Prices are per the unit in the list.
+COSTS = dict(currency="USD", extra=.10, prices={})
 
 # plain sentences for the page: what the owner still has to decide or confirm
 TO_CONFIRM = [

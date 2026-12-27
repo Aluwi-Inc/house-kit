@@ -9,6 +9,7 @@ NAME = "Verandah house"
 PLACE = "Sample plot in Accra, Ghana, 15 m x 30 m"
 ABOUT = "A small one-storey brick home with two bedrooms, two bathrooms, an open living room and kitchen, a front verandah and parking for one car."
 UNITS = "m"                 # "ft" or "m": what people read. The numbers in this file are always feet.
+LATITUDE = 5.6                # degrees from the equator, south is negative. It sets how high the sun climbs in the walk-through
 NORTH = 90                    # which way the BACK of the land faces, in degrees clockwise from north. 0 = back faces north, 90 = east
 
 LOT = (49.21, 98.43)              # width along the street, depth
@@ -46,7 +47,7 @@ DOORS = [
     ("Laundry", "Hall", (24.5, 59), 2.8, "door"),
     ("Laundry", "outside", (24.5, 70), 2.8, "door"),
     ("En-suite", "Main bedroom", (12, 55), 2.8, "door"),
-    ("Closet", "Main bedroom", (19, 55), 2.8, "open"),
+    ("Closet", "Main bedroom", (18, 55), 2.8, "open"),
 ]
 # room, middle of the window, width, height of the sill, height of the window
 WINDOWS = [
@@ -65,7 +66,7 @@ THINGS = [
     ("counter", (38.7, 32, 40.6, 43.5), "right"), ("sink", (38.8, 35, 40.6, 37.4), "right"), ("hob", (38.6, 39.6, 40.6, 42), "right"),
     ("fridge", (38.2, 44.2, 40.6, 46.6), "right"), ("island", (32.5, 38, 35, 43.5), "right"),
     ("shelves", (27.4, 51.4, 28.7, 54.6), "left"),
-    ("basin", (37.4, 47.3, 40.4, 49.1), "front"), ("wc", (38.3, 49.8, 40.6, 51.4), "right"), ("shower", (34.4, 51.6, 38, 54.7), "back"),
+    ("basin", (37.4, 47.3, 40.4, 49.1), "front"), ("wc", (38.8, 52.4, 40.4, 54.7), "back"), ("shower", (34.4, 51.6, 38, 54.7), "back"),
     ("basin", (12.4, 47.3, 15.4, 49.1), "front"), ("wc", (7.4, 48, 9.7, 49.6), "left"), ("shower", (7.4, 51.6, 10.4, 54.7), "back"),
     ("wardrobe", (19.7, 47.3, 21.7, 52.3), "right"),
     ("bed", (7.4, 60, 14.1, 65), "left"), ("bed", (33.9, 60, 40.6, 65), "right"), ("wardrobe", (33, 55.3, 39, 57.3), "front"),
@@ -94,6 +95,10 @@ SERVICES = dict(
     power=(46, 0), board=(33.4, 53),                 # electricity meter; breaker board
     system="230",                                # "120/240" (Americas) or "230" (most other places)
     aircon=True, car_charger=False)
+
+# What things cost. The kit counts the quantities; you or your AI find the prices. Leave a line out until it has a real price.
+# "Item name as in the cost list": price each, or (price each, "where it came from"). Prices are per the unit in the list.
+COSTS = dict(currency="GHS", extra=.10, prices={})
 
 # plain sentences for the page: what the owner still has to decide or confirm
 TO_CONFIRM = [

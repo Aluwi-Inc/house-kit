@@ -9,6 +9,8 @@
 | ![Rooms](docs/rooms.jpg) | ![Water](docs/water.jpg) |
 | **Follow every wire** | **Watch the rain run off** |
 | ![Wiring](docs/power.jpg) | ![Rain](docs/rain.jpg) |
+| **Walk through it** | **See it in the evening** |
+| ![Walking in the living room](docs/walk.jpg) | ![The kitchen at night](docs/evening.jpg) |
 
 ## Make yours
 
@@ -30,14 +32,16 @@ This one was designed by an AI that had only this repo and one paragraph from it
 ## What you get
 
 - **A 3D model**: outside by day and evening, rooms with the roof off, water and drains, wiring by circuit, and rain running down the real roof slopes.
-- **Nine drawings**, ready to print on A3: land, floor plan, four sides, doors and windows, water, drains, lights, power, breaker board.
-- **About 200 checks**: every room can be reached, doors open without hitting things, bedrooms have a way out, drains run downhill, and the house keeps to the local rules your AI found.
+- **A walk inside**: walls and furniture stop you, doors open as you come close, and a slider sets the time of day. Save a photo of any room and copy a ready-made request, then give both to an AI that makes pictures to get design ideas.
+- **Eleven drawings**, ready to print on A3: land, floor plan, roof plan, four sides, doors and windows, water, drains, lights, power, breaker board and cost list.
+- **A cost list**: everything the house needs, counted from the plan, in a spreadsheet you can download. Your AI looks up the prices and says where each one came from. Lines without a price say so.
+- **More than 200 checks**: every room can be walked into without squeezing past furniture, there is space to stand at the fridge, doors open without hitting things, bedrooms have a way out, drains run downhill, and the house keeps to the local rules your AI found.
 
 The whole house is one short file, [`house.py`](house.py). Change a number and the walls, roof, pipes, wires and drawings all follow.
 
 ## What it cannot do
 
-One storey only. Straight walls and flat land only. No structure, foundations or prices.
+One storey only. Straight walls and flat land only. No structure or foundations. It counts what the house needs but does not know any prices until your AI looks them up.
 
 **This makes concepts, not building plans.** Pipe, cable and breaker sizes are first guesses. A registered architect, an engineer, a plumber and an electrician must check any design before you apply for permission or build. The sample house, its land and its rules are invented.
 

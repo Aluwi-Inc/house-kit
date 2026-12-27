@@ -14,8 +14,10 @@ SIDES = {"front": (0, -1), "back": (0, 1), "left": (-1, 0), "right": (1, 0)}
 WET = dict(sink=("ch", 2, 2), dishwasher=("h", 1.5, 2), washer=("ch", 3.5, 2), wc=("c", .8, 4), basin=("ch", 2, 2), shower=("ch", 4, 2), bath=("ch", 2, 2))
 OUTDOOR = {"car", "lounger", "table", "chair", "sofa"}
 THINGS = set(WET) | OUTDOOR | set("bed desk wardrobe shelves tv counter island hob fridge dryer".split())
+STAND = {"fridge", "wardrobe", "hob", "sink", "dishwasher", "washer", "dryer", "wc", "basin", "shower"}
 STACKS = {"sink", "dishwasher", "hob"}              # these sit inside a counter
 LOOKS = {"white", "stone", "brick", "timber", "concrete"}
+PERSON = .8                                         # half the width of someone walking through
 NEED = "NAME PLACE ABOUT UNITS NORTH LOT CEILING BRIEF RULES ROOMS OPEN DOORS WINDOWS THINGS LOOK SITE SERVICES TO_CONFIRM".split()
 
 
@@ -25,7 +27,7 @@ class PlanError(Exception): "house.py says something the kit cannot draw. The me
 def load(path):
     d = runpy.run_path(str(path)); miss = [n for n in NEED if n not in d]
     if miss: raise PlanError(f"house.py is missing: {', '.join(miss)}")
-    return NS(**{n: d[n] for n in NEED})
+    return NS(**{n: d[n] for n in NEED}, LATITUDE=d.get("LATITUDE", 30), COSTS=d.get("COSTS") or {})
 
 def need(ok, msg):
     if not ok: raise PlanError(msg)
@@ -148,7 +150,71 @@ def solve(s):
             q = Point(at(d, c, a + (b - a) * i / n)); q = nearest_points(square(h.porch, -.4), q)[0]
             if q.distance(h.foot) > 1.5 and all(math.dist((q.x, q.y), p) > 1.5 for p in h.posts): h.posts.append((round(q.x, 2), round(q.y, 2)))
     g = unary_union([h.poly[n] for n in h.net if h.kind[n] == "garage"] or [Polygon()]); h.garage = g.area; h.living = h.foot.area - g.area
-    h.cover = unary_union([h.foot, h.porch]).area / (W * D); services(h); return h
+    h.cover = unary_union([h.foot, h.porch]).area / (W * D); services(h); h.faces = faces(h); gutters(h); walking(h); return h
+
+
+def faces(h):
+    """The roof as flat pieces: (outline, dx, dy), where dx, dy points uphill. Each piece is where one slope is the highest of them all."""
+    if h.s.LOOK["roof"] == "flat": return [(Polygon(h.outline.exterior, h.outline.interiors), 0, 0)]
+    def dists(r):                                   # height above the eave over one rectangle is the smallest of these: a * x + b * y + c
+        x0, y0, x1, y1 = r; long = x1 - x0 >= y1 - y0; e = [(1, 0, -x0), (-1, 0, x1), (0, 1, -y0), (0, -1, y1)]
+        return e if h.s.LOOK["roof"] == "hip" else e[2:] if long else e[:2]
+    def above(g, a, b, c):                          # the part of g where a * x + b * y + c > 0
+        n = math.hypot(a, b)
+        if n < 1e-9: return g if c > 1e-6 else Polygon()
+        px, py = -a * c / n ** 2, -b * c / n ** 2; ux, uy, tx, ty = a / n, b / n, -b / n, a / n; far = 2000
+        return g.intersection(Polygon([(px + tx * far, py + ty * far), (px - tx * far, py - ty * far), (px - tx * far + ux * far, py - ty * far + uy * far), (px + tx * far + ux * far, py + ty * far + uy * far)]))
+    out = {}
+    for r in h.rects:
+        for p in dists(r):
+            g = box(*r)
+            for q in dists(r):
+                if q != p: g = above(g, *(q[i] - p[i] for i in range(3)))
+            for o in h.rects:
+                if o == r or g.is_empty: continue
+                hide = box(*o)
+                for q in dists(o): hide = above(hide, *(q[i] - p[i] for i in range(3)))
+                g = g.difference(hide)
+            if g.area > .01: out[p] = out.get(p, Polygon()).union(g)
+    return [(g, p[0], p[1]) for p, u in out.items() for g in parts(u.buffer(.001, join_style="mitre")) if g.geom_type == "Polygon" and g.area > .05]
+
+
+def gutters(h):
+    """Gutters run along every edge that water runs to. Also the real area of the roof, measured along the slope."""
+    h.gutter = []; k = 0 if h.s.LOOK["roof"] == "flat" else h.s.LOOK["slope"]; h.roof_true = h.outline.area * math.hypot(1, k)
+    for d, c, a, b in runs(h.outline.boundary):
+        low = unary_union([g.intersection(strip(d, c, a, b, .2)) for g, dx, dy in h.faces if not k or (dy if d == "x" else dx) and (dy if d == "x" else dx) * (g.representative_point().y - c if d == "x" else g.representative_point().x - c) > 0])
+        for g in parts(low): i = 0 if d == "x" else 1; u0, u1 = g.bounds[i], g.bounds[i + 2]; u1 - u0 > .5 and h.gutter.append((d, c, u0, u1))
+
+
+def walking(h):
+    """What stops a person walking, as (x0, y0, x1, y1), and the ground they can reach from the front door."""
+    s = h.s; h.blocks = []; stop = lambda *r: h.blocks.append([round(float(v), 2) for v in r]); lot = h.lot.buffer(-.5 if s.SITE.get("fence") else 0)
+    for i, (d, c, a, b, ext) in enumerate(h.walls):
+        t = (EXT if ext else INT) / 2; put = lambda u0, u1: u1 - u0 > .01 and (stop(u0, c - t, u1, c + t) if d == "x" else stop(c - t, u0, c + t, u1)); cur = a - t
+        for o in sorted((o for o in h.ops if o.wall == i), key=lambda o: o.a):
+            put(cur, o.a); cur = o.b if o.type != "window" else o.a
+            if o.type == "slide": put(o.a, o.u)     # half of the glass slides behind the other half
+        put(cur, b + t)
+    for o in h.ops:
+        if o.type == "door": d, c, *_ = h.walls[o.wall]; e, sd = o.hinge; u = (o.a, o.b)[e]; x0, y0 = at(d, c, u); x1, y1 = at(d, c, u, sd * o.w); stop(min(x0, x1) - .07, min(y0, y1) - .07, max(x0, x1) + .07, max(y0, y1) + .07)
+    for t in h.things: stop(*t.r); [stop(*q) for q in seats(t)]
+    for x, y in h.posts: stop(x - .5, y - .5, x + .5, y + .5)
+    for r in [s.SITE.get("pool"), *s.SITE.get("beds", [])]:
+        if r: stop(*r)
+    for _, x, y in s.SITE.get("trees", []): stop(x - .5, y - .5, x + .5, y + .5)
+    front = next((o for o in h.ops if o.type == "front"), None); free = lot.difference(unary_union([box(x0 - PERSON, y0 - PERSON, x1 + PERSON, y1 + PERSON) for x0, y0, x1, y1 in h.blocks])); h.reach = Polygon(); h.start = None
+    if front:
+        d, c, *_ = h.walls[front.wall]; sd = -1 if h.room_at(*at(d, c, front.u, .6)) in h.net else 1; h.door = at(d, c, front.u)
+        h.reach = min(parts(free), key=lambda g: g.distance(Point(at(d, c, front.u, sd * 2))), default=Polygon()); q = nearest_points(h.reach.difference(h.foot), Point(at(d, c, front.u, sd * 11)))[0] if not h.reach.is_empty else None; h.start = q and (round(q.x, 2), round(q.y, 2))
+
+
+def seats(t):
+    """Chairs that come with a table or desk, outside its rectangle. kit/view.js draws them in the same places."""
+    x0, y0, x1, y1 = t.r; side = t.back in ("left", "right"); w, d = (y1 - y0, x1 - x0) if side else (x1 - x0, y1 - y0)
+    if t.k == "table" and w * d >= 13: return [(x0 - 1, y0 + .5, x0, y1 - .5), (x1, y0 + .5, x1 + 1, y1 - .5)] if side else [(x0 + .5, y0 - 1, x1 - .5, y0), (x0 + .5, y1, x1 - .5, y1 + 1)]
+    if t.k == "desk": dx, dy = SIDES[t.back]; cx, cy = t.g.centroid.x, t.g.centroid.y; m = d / 2 + 1.2; cx, cy = cx - dx * m, cy - dy * m; return [(cx - .8, cy - .8, cx + .8, cy + .8)]
+    return []
 
 
 def tidy(pts):
@@ -234,7 +300,8 @@ def services(h):
             if not q: continue
             q = max(q, key=lambda w: w[3] - w[2]); u = (q[2] + q[3]) / 2; put(n, "ac", *at(q[0], q[1], u, q[4] * .8), 7.6); g = nearest_points(stand, Point(at(q[0], q[1], u)))[0]; put(n, "ac_out", g.x, g.y, GROUND + 1.3); got.add(n)
         h.no_ac = [n for n in h.net if h.kind[n] in LIVED and n not in got and not any(n in a and set(a) & got for a in s.OPEN)]
-    e = s.LOOK["eave"]; r = square(h.foot, max(.35, e * .5)).exterior; m = max(4, round(r.length / 8)); out = [(p.x, p.y) for p in (r.interpolate(i * r.length / m) for i in range(m))]
+    # lights under the roof edge: few and wide apart, because a row of bulbs looks like a runway
+    e = s.LOOK["eave"]; r = square(h.foot, max(.35, e * .5)).exterior; m = max(4, round(r.length / 14)); out = [(p.x, p.y) for p in (r.interpolate(i * r.length / m) for i in range(m))]
     out = [("eave", round(x, 2), round(y, 2), C) for x, y in out if not h.porch.buffer(.6).contains(Point(x, y))] + [("light", round(g.centroid.x, 2), round(g.centroid.y, 2), C) for g in parts(h.porch)]
     # ---- share them between breakers
     h.circuits = []; new = lambda name, a, v, k, d: d and h.circuits.append(NS(n=len(h.circuits) + 1, name=name, amps=a, volts=v, k=k, dev=d))
@@ -321,6 +388,16 @@ def checks(h):
         for b in h.things[i + 1:]:
             if {a.k, b.k} & STACKS and "counter" in (a.k, b.k) or {a.k, b.k} & STACKS and "island" in (a.k, b.k): continue
             if a.g.intersects(b.g): ok(P, a.g.intersection(b.g).area < .05, f"{a.k} and {b.k} at ({a.r[0]:g}, {a.r[1]:g}) do not overlap")
+    # using the house: a person can walk everywhere, stand at everything, and sit facing the table
+    for n in h.net: ok(P, h.reach.intersection(h.net[n]).area > .5, f"Someone can walk from the front door into {n} without squeezing past anything")
+    for t in h.things:
+        dx, dy = SIDES[t.back]; x0, y0, x1, y1 = t.r
+        if t.k in STAND:
+            m = .25; q = box(x0 + m, y0 + m, x1 - m, y1 - m); f = {(0, 1): (x0 + m, y0 - 2, x1 - m, y0), (0, -1): (x0 + m, y1, x1 - m, y1 + 2), (1, 0): (x0 - 2, y0 + m, x0, y1 - m), (-1, 0): (x1, y0 + m, x1 + 2, y1 - m)}[dx, dy]
+            hit = [o.k for o in h.things if o is not t and o.k not in STACKS and not o.g.contains(q) and box(*f).intersection(o.g).area > .1] + ["a wall"] * (box(*f).intersection(h.cut).area > .1); ok(P, not hit, f"There is room to stand at the {t.k} at ({x0:g}, {y0:g})", hit)
+        if t.k == "chair":
+            for o in h.things:
+                if o.k == "table" and o.room == t.room and t.g.distance(o.g) < 1.5: a, b = o.g.centroid.x - t.g.centroid.x, o.g.centroid.y - t.g.centroid.y; ok(P, a * dx + b * dy <= 0, f"The chair at ({x0:g}, {y0:g}) does not have its back to the table")
     # land
     for n, g in [("The house", unary_union([h.foot, h.porch])), ("The roof edge", h.outline)]: ok(P, h.lot.buffer(.01).contains(g), f"{n} is on the land")
     if not pool.is_empty: ok(P, h.lot.buffer(-3).contains(pool) and pool.distance(h.foot) >= 3 and pool.intersection(paved).area < .1, "The pool is clear of the house, paving and boundary")
