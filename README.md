@@ -12,7 +12,7 @@
 
 ## Make yours
 
-You need an AI that can run files on a computer, such as Claude Code, Codex or Cursor. Paste this in, with your own idea at the end:
+You need an AI that can run files on a computer, such as Claude Code, Codex or Cursor. It has been tested with Claude Code so far. Paste this in, with your own idea at the end:
 
 ```
 Get https://github.com/Aluwi-Inc/house-kit and follow its AGENTS.md to design my house.
@@ -31,7 +31,7 @@ This one was designed by an AI that had only this repo and one paragraph from it
 
 - **A 3D model**: outside by day and evening, rooms with the roof off, water and drains, wiring by circuit, and rain running down the real roof slopes.
 - **Nine drawings**, ready to print on A3: land, floor plan, four sides, doors and windows, water, drains, lights, power, breaker board.
-- **Over 200 checks**: every room can be reached, doors open without hitting things, bedrooms have a way out, drains run downhill, and the house keeps to the local rules your AI found.
+- **About 200 checks**: every room can be reached, doors open without hitting things, bedrooms have a way out, drains run downhill, and the house keeps to the local rules your AI found.
 
 The whole house is one short file, [`house.py`](house.py). Change a number and the walls, roof, pipes, wires and drawings all follow.
 
