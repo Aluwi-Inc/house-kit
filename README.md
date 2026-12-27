@@ -15,7 +15,7 @@
 You need an AI that can run files on a computer, such as Claude Code, Codex or Cursor. Paste this in, with your own idea at the end:
 
 ```
-Get REPO_LINK and follow its AGENTS.md to design my house.
+Get https://github.com/Aluwi-Inc/house-kit and follow its AGENTS.md to design my house.
 My idea: 3 bedrooms and a pool on 60 x 120 ft of land in ...
 ```
 
